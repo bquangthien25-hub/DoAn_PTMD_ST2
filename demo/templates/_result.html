@@ -1,0 +1,83 @@
+{% if result %}
+{% set f = result.features %}
+{% set rep = result.report %}
+<div class="card">
+ <h2>Kết quả: {{ result.file }}</h2>
+ <p class="mut">SHA-256: <code>{{ result.sha256 }}</code> · {{ f.file.type }} · {{ f.file.arch }} · {{ f.file.size }} byte ·
+  Ký số: {{ "Có" if f.file.signed else "Không" }}{% if f.file.signer_hints %} ({{ f.file.signer_hints|join(", ") }}){% endif %}
+  {% if f.file.is_dotnet %} · .NET{% endif %}</p>
+ {% if rep %}
+  <p><span class="verdict {{ rep.verdict }}">{{ rep.verdict }}</span>
+   &nbsp; Độ tin cậy: <b>{{ (rep.confidence*100)|round(0) }}%</b>
+   {% if rep.malware_family %} · Họ dự đoán: <b>{{ rep.malware_family }}</b>{% endif %}
+   {% if result.llm_verdict and result.llm_verdict != rep.verdict %}<span class="mut"> (SLM đề xuất {{ result.llm_verdict }}, bị Guardrail ép lại)</span>{% endif %}</p>
+  <p>{{ rep.reasoning }}</p>
+ {% elif result.error %}<div class="err">SLM lỗi: {{ result.error }} — hiển thị kết quả phân tích tĩnh.</div>
+ {% else %}<p class="mut">Chế độ chỉ phân tích tĩnh (không gọi SLM).</p>{% endif %}
+ {% if result.guardrail and result.guardrail.triggered %}
+  <div class="warn"><b>Guardrail – điểm mù phân tích tĩnh:</b> {{ result.guardrail.reasons|join("; ") }}</div>
+ {% endif %}
+ {% if f.unpacking and f.unpacking.attempted %}<p class="mut">Tự động unpack: {{ f.unpacking.message }}</p>{% endif %}
+ {% if result.llm_metrics %}<p class="mut">Thời gian: {{ result.total_time_s }} s · {{ result.llm_metrics.tokens_per_s }} tokens/s ·
+   prompt {{ result.llm_metrics.prompt_tokens }} / output {{ result.llm_metrics.output_tokens }} tokens
+   {% if result.memory and result.memory.vram_mb %} · VRAM {{ result.memory.vram_mb }} MB / RAM {{ result.memory.ram_mb }} MB ({{ result.memory.gpu_offload_pct }}% GPU){% endif %}</p>{% endif %}
+</div>
+
+<div class="grid">
+ <div class="card">
+  <h2>Entropy theo section</h2>
+  {% set W = 520 %}{% set rowh = 26 %}
+  <svg width="100%" viewBox="0 0 {{ W }} {{ sections|length * rowh + 30 }}" role="img" aria-label="Biểu đồ entropy">
+   {% for s in sections %}
+    {% set y = loop.index0 * rowh + 4 %}
+    {% set bw = (s.entropy / 8.0) * 360 %}
+    <text x="0" y="{{ y + 15 }}" font-size="12" fill="#1d232b">{{ s.name }}</text>
+    <rect x="90" y="{{ y }}" width="{{ bw }}" height="18" rx="3"
+          fill="{% if s.entropy > entropy_threshold %}#c53030{% elif s.executable %}#2457c5{% else %}#94a3b8{% endif %}"/>
+    <text x="{{ 96 + bw }}" y="{{ y + 14 }}" font-size="12" fill="#5d6773">{{ s.entropy }}</text>
+   {% endfor %}
+   {% set tx = 90 + entropy_threshold / 8.0 * 360 %}
+   <line x1="{{ tx }}" x2="{{ tx }}" y1="0" y2="{{ sections|length * rowh + 6 }}" stroke="#c53030" stroke-dasharray="4 3"/>
+   <text x="{{ tx - 30 }}" y="{{ sections|length * rowh + 22 }}" font-size="11" fill="#c53030">ngưỡng {{ entropy_threshold }}</text>
+  </svg>
+  <p class="mut">Xanh: section thực thi · Xám: dữ liệu · Đỏ: vượt ngưỡng đóng gói. Entropy toàn tệp: {{ f.packing.file_entropy }}.
+   Import: {{ f.imports_summary.function_count }} hàm / {{ f.imports_summary.dll_count }} DLL.</p>
+ </div>
+ <div class="card">
+  <h2>API nguy hiểm theo nhóm hành vi (MalAPI)</h2>
+  {% if f.malapi_categories %}
+  <table>{% for cat, apis in f.malapi_categories.items() %}
+   <tr><th style="width:120px">{{ cat }} ({{ apis|length }})</th><td>{% for a in apis %}<span class="tag">{{ a }}</span>{% endfor %}</td></tr>
+  {% endfor %}</table>
+  {% else %}<p class="mut">Không có API thuộc từ điển MalAPI.</p>{% endif %}
+  {% if f.dotnet_capabilities %}<h2 style="margin-top:14px">Năng lực .NET</h2>
+   <table>{% for cat, refs in f.dotnet_capabilities.items() %}<tr><th>{{ cat }}</th><td>{% for r in refs %}<code>{{ r }}</code> {% endfor %}</td></tr>{% endfor %}</table>{% endif %}
+  {% if f.yara %}<p>YARA: {% for y in f.yara %}<span class="tag">{{ y }}</span>{% endfor %}</p>{% endif %}
+ </div>
+</div>
+
+{% if rep %}
+<div class="card">
+ <h2>Kỹ thuật MITRE ATT&amp;CK (đã hậu kiểm bằng chứng)</h2>
+ {% if rep.mitre_techniques %}
+ <table><tr><th>Mã</th><th>Tên</th><th>Nguồn</th><th>Bằng chứng</th></tr>
+ {% for t in rep.mitre_techniques %}<tr><td><b>{{ t.technique_id }}</b></td><td>{{ t.technique_name }}</td><td>{{ t.source }}</td>
+   <td>{% for e in t.evidence %}<code>{{ e }}</code> {% endfor %}</td></tr>{% endfor %}</table>
+ {% else %}<p class="mut">Không có kỹ thuật nào đủ bằng chứng.</p>{% endif %}
+ {% if result.validation and result.validation.ungrounded %}
+  <p class="mut">Đã loại {{ result.validation.ungrounded|length }} mã không có căn cứ (ảo giác): {{ result.validation.ungrounded|join(", ") }}</p>{% endif %}
+</div>
+<div class="grid">
+ <div class="card"><h2>Năng lực / hành vi</h2>
+  <ul>{% for c in rep.capabilities %}<li>{{ c }}</li>{% endfor %}</ul>
+  <h2>Khuyến nghị bước tiếp theo</h2><ul>{% for s in rep.recommended_next_steps %}<li>{{ s }}</li>{% endfor %}</ul></div>
+ <div class="card"><h2>IOCs</h2>
+  <table>{% for k, v in rep.iocs.items() %}{% if v %}<tr><th>{{ k }}</th><td>{% for i in v %}<code>{{ i }}</code><br>{% endfor %}</td></tr>{% endif %}{% endfor %}</table>
+  {% if f.iocs %}<p class="mut">IOC do Regex trích xuất: {% for k, v in f.iocs.items() %}{{ k }}={{ v|length }} {% endfor %}</p>{% endif %}</div>
+</div>
+{% endif %}
+{% if f.exports %}<div class="card"><h2>Bảng hàm xuất (EAT) – {{ f.exports.count }} hàm{% if f.exports.dll_name %} · {{ f.exports.dll_name }}{% endif %}</h2>
+ {% for n in f.exports.names %}<span class="tag">{{ n }}</span>{% endfor %}
+ {% if f.exports.suspicious %}<p class="warn">Export đáng chú ý: {{ f.exports.suspicious|join(", ") }}</p>{% endif %}</div>{% endif %}
+<div class="card"><details><summary>JSON đặc trưng đã làm sạch gửi cho SLM</summary><pre>{{ f|tojson(indent=1) }}</pre></details></div>
+{% endif %}

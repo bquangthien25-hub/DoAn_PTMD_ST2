@@ -1,0 +1,15 @@
+# Chạy trên REMnux (Python >= 3.10)
+pefile>=2023.2.7
+pydantic>=2.6
+requests>=2.31
+yara-python>=4.3        # tùy chọn: nhận diện chữ ký YARA
+dnfile>=0.15            # tùy chọn: đọc metadata .NET (AgentTesla, AsyncRAT...)
+pyzipper>=0.3.6         # giải nén zip AES của MalwareBazaar (mật khẩu "infected")
+scikit-learn>=1.3
+matplotlib>=3.7
+pandas>=2.0
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+jinja2>=3.1
+pytest>=8.0

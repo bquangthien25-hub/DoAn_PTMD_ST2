@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+ <h2>Chạy benchmark</h2>
+ <form method="post" action="/benchmark/start" style="display:block">
+  <div class="row">
+   <div><label class="f">Tệp ground_truth.csv</label><input type="text" name="gt" value="{{ defaults.gt }}"></div>
+   <div><label class="f">Thư mục mẫu</label><input type="text" name="samples" value="{{ defaults.samples }}"></div>
+  </div>
+  <label class="f">Mô hình</label>
+  {% for m in models %}<label style="margin-right:14px"><input type="checkbox" name="models" value="{{ m }}" {{ 'checked' if m==settings.model }}> {{ m }}{% if m not in installed %} <span class="mut">(chưa tải)</span>{% endif %}</label>{% endfor %}
+  <div class="row" style="margin-top:6px">
+   <div><label class="f">Số mẫu tối đa (0 = tất cả)</label><input type="number" name="limit" value="0" min="0"></div>
+   <div><label class="f">Guardrail</label><select name="guardrail"><option>constrain</option><option>skip</option><option>off</option></select></div>
+   <div><label class="f">Tùy chọn</label><label><input type="checkbox" name="react" value="true"> ReAct</label>
+     <label><input type="checkbox" name="rerun" value="true"> Chạy lại mẫu đã có</label></div>
+  </div>
+  <p><button type="submit" {{ 'disabled' if job and job.status=='running' }}>Bắt đầu</button></p>
+ </form>
+ {% if error %}<div class="err">{{ error }}</div>{% endif %}
+</div>
+
+<div class="card">
+ <h2>Chưa có bộ dữ liệu? Tạo nhanh bộ tệp sạch</h2>
+ <p class="mut">Sao chép N tệp .exe/.dll từ một thư mục tệp sạch (mặc định System32) thành bộ thử chỉ gồm mẫu Benign,
+  dùng để đo tỷ lệ báo động giả (FPR) và tốc độ. Bộ 200 mẫu đầy đủ vẫn tạo theo README trong REMnux.</p>
+ <form method="post" action="/benchmark/quickset" style="display:block">
+  <div class="row">
+   <div><label class="f">Thư mục nguồn</label><input type="text" name="src" value="{{ defaults.quick_src }}"></div>
+   <div><label class="f">Số tệp</label><input type="number" name="n" value="20" min="2" max="200"></div>
+  </div>
+  <p><button class="btn2" type="submit">Tạo bộ thử nhanh</button></p>
+ </form>
+ {% if quick_msg %}<div class="warn">{{ quick_msg }}</div>{% endif %}
+</div>
+
+{% if job %}
+<div class="card" id="jobcard">
+ <h2>Tiến trình: <span id="jstatus">{{ job.status }}</span></h2>
+ <progress id="jprog" value="{{ job.done }}" max="{{ job.total or 1 }}"></progress>
+ <p class="mut"><span id="jcount">{{ job.done }}/{{ job.total }}</span> · {{ job.desc }}
+  <form method="post" action="/benchmark/stop" style="display:inline"><button class="btn2 danger" style="color:#fff">Dừng</button></form></p>
+ <div class="log" id="jlog">{{ job.log|join("\n") }}</div>
+</div>
+{% endif %}
+
+{% for run in runs %}
+<div class="card">
+ <h2>Kết quả: {{ run.id }} <span class="mut">({{ run.desc }})</span></h2>
+ {% if run.metrics %}
+ <table>
+  <tr><th>Mô hình</th><th class="num">N</th><th class="num">Accuracy</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th>
+   <th class="num">FPR</th><th class="num">JSON hợp lệ</th><th class="num">Ảo giác MITRE</th><th class="num">Obfuscation aware</th><th class="num">giây/mẫu</th><th class="num">tok/s</th><th class="num">VRAM MB</th></tr>
+  {% for m in run.metrics %}<tr><td>{{ m.model }}</td><td class="num">{{ m.n }}</td>
+   <td class="num">{{ m.triage.accuracy }}</td><td class="num">{{ m.triage.precision }}</td><td class="num">{{ m.triage.recall }}</td>
+   <td class="num">{{ m.triage.f1 }}</td><td class="num">{{ m.triage.fpr }}</td><td class="num">{{ m.json_validity_rate }}</td>
+   <td class="num">{{ m.mitre_hallucination_rate_auto }}</td><td class="num">{{ m.obfuscation_awareness_rate if m.obfuscation_awareness_rate is not none else '–' }}</td>
+   <td class="num">{{ m.perf.avg_time_per_sample_s }}</td><td class="num">{{ m.perf.avg_tokens_per_s }}</td><td class="num">{{ m.perf.vram_mb }}</td></tr>{% endfor %}
+ </table>
+ <p class="mut">Chế độ triage: Suspicious/Malicious/Packed đều tính là cảnh báo. Tải: <a href="/data/bench/{{ run.id }}/report/comparison.csv">comparison.csv</a> · <a href="/data/bench/{{ run.id }}/report/metrics.json">metrics.json</a></p>
+ {% for img in run.images %}<img src="/data/bench/{{ run.id }}/report/{{ img }}" style="max-width:100%;margin-top:8px">{% endfor %}
+ {% else %}<p class="mut">Chưa có số liệu.</p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+{% if job and job.status=='running' %}
+<script>
+const t=setInterval(()=>fetch('/api/job').then(r=>r.json()).then(j=>{
+ document.getElementById('jstatus').textContent=j.status;
+ document.getElementById('jprog').value=j.done;document.getElementById('jprog').max=j.total||1;
+ document.getElementById('jcount').textContent=j.done+'/'+j.total;
+ const l=document.getElementById('jlog');l.textContent=j.log.join('\n');l.scrollTop=l.scrollHeight;
+ if(j.status!=='running'){clearInterval(t);setTimeout(()=>location.reload(),800)}
+}),2000);
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+{% if result %}
+ <p><a class="btn2" href="/history">← Quay lại danh sách</a> <a class="btn2" href="/history/{{ hid }}/json">Tải JSON</a></p>
+ {% include "_result.html" %}
+{% else %}
+<div class="card">
+ <h2>Lịch sử phân tích ({{ items|length }})</h2>
+ {% if items %}
+ <table><tr><th>Thời gian</th><th>Tệp</th><th>Mô hình</th><th>Kết luận</th><th class="num">Độ tin cậy</th><th class="num">Giây</th><th></th></tr>
+ {% for it in items %}<tr>
+  <td>{{ it.time }}</td><td><a href="/history/{{ it.id }}">{{ it.file }}</a><br><span class="mut"><code>{{ it.sha256[:16] }}…</code></span></td>
+  <td>{{ it.model }}</td>
+  <td>{% if it.verdict %}<span class="verdict {{ it.verdict }}" style="font-size:13px;padding:2px 10px">{{ it.verdict }}</span>{% else %}<span class="mut">chỉ tĩnh</span>{% endif %}</td>
+  <td class="num">{{ it.confidence if it.confidence is not none else '' }}</td><td class="num">{{ it.time_s }}</td>
+  <td><form method="post" action="/history/{{ it.id }}/delete" onsubmit="return confirm('Xóa mục này?')"><button class="btn2">Xóa</button></form></td>
+ </tr>{% endfor %}</table>
+ {% else %}<p class="mut">Chưa có lần phân tích nào.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

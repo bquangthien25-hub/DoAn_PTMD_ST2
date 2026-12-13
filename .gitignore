@@ -1,0 +1,11 @@
+# KHÔNG BAO GIỜ đưa mẫu độc hại / kết quả chứa IOC lên GitHub
+dataset/samples/
+dataset/raw_zips/
+dataset/*.csv
+results/
+.env
+.venv/
+__pycache__/
+*.pyc
+*.unpacked
+webdata/

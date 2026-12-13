@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+ <h2>Tải lên tệp cần phân tích</h2>
+ <form method="post" action="/analyze" enctype="multipart/form-data" id="f">
+  <div class="drop" id="drop" style="flex-basis:100%">
+   <b>Kéo thả tệp .exe / .dll vào đây</b> hoặc bấm để chọn
+   <div class="mut" id="fname">Tối đa 50 MB</div>
+   <input type="file" name="file" id="file" required style="display:none">
+  </div>
+  <label>Mô hình: <select name="model">{% for m in models %}<option {{ 'selected' if m==settings.model }}>{{ m }}</option>{% endfor %}</select></label>
+  <label><input type="checkbox" name="use_llm" value="true" checked> Gọi SLM</label>
+  <label><input type="checkbox" name="react" value="true"> ReAct (tool calling)</label>
+  <button type="submit" id="go">Phân tích</button>
+ </form>
+ <p class="mut">Tệp được lưu tạm dưới tên SHA-256, chỉ đọc, và xóa ngay sau khi phân tích. Kết quả được lưu vào Lịch sử.</p>
+</div>
+{% if error %}<div class="card err">{{ error }}</div>{% endif %}
+{% include "_result.html" %}
+{% endblock %}
+{% block scripts %}
+<script>
+const d=document.getElementById('drop'),fi=document.getElementById('file'),fn=document.getElementById('fname');
+d.onclick=()=>fi.click();
+fi.onchange=()=>{fn.textContent=fi.files[0]?fi.files[0].name+' ('+Math.round(fi.files[0].size/1024)+' KB)':''};
+['dragenter','dragover'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.add('hover')}));
+['dragleave','drop'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.remove('hover')}));
+d.addEventListener('drop',ev=>{fi.files=ev.dataTransfer.files;fi.onchange()});
+document.getElementById('f').onsubmit=()=>{const b=document.getElementById('go');b.disabled=true;b.textContent='Đang phân tích… (có thể mất 10–60 giây)'};
+</script>
+{% endblock %}

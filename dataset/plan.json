@@ -1,0 +1,17 @@
+{
+  "_note": "Kế hoạch phân tầng 100 mẫu độc hại (Phần II đề cương). oversample: tải dư để bù mẫu bị loại khi kiểm tra.",
+  "oversample": 1.6,
+  "groups": {
+    "3": {"name": "malicious_unpacked", "exe": 35, "dll": 15,
+          "signatures": ["RedLineStealer", "AgentTesla", "AsyncRAT", "Loki"],
+          "fallback_signatures": ["SnakeKeylogger", "Formbook", "RemcosRAT", "QuasarRAT"],
+          "require_unpacked": true},
+    "4": {"name": "malicious_packed", "exe": 20, "dll": 10,
+          "tags": ["upx", "pyinstaller", "themida", "vmprotect"],
+          "require_packed": true},
+    "5": {"name": "malicious_dll", "exe": 0, "dll": 20,
+          "signatures": ["CobaltStrike", "QakBot"],
+          "tags": ["sideloading", "dll-sideloading"],
+          "file_type": "dll"}
+  }
+}

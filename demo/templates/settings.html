@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+ <h2>Kết nối Ollama</h2>
+ <form method="post" action="/settings" style="display:block">
+  <div class="row">
+   <div><label class="f">Địa chỉ Ollama</label><input type="text" name="ollama_url" value="{{ settings.ollama_url }}">
+    <span class="mut">Trên Windows Host: http://127.0.0.1:11434 · Từ REMnux: http://&lt;IP Host-Only&gt;:11434</span></div>
+   <div><label class="f">Mô hình mặc định</label><select name="model">{% for m in models %}<option {{ 'selected' if m==settings.model }}>{{ m }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="row">
+   <div><label class="f">Guardrail mặc định</label><select name="guardrail">{% for g in ['constrain','skip','off'] %}<option {{ 'selected' if g==settings.guardrail }}>{{ g }}</option>{% endfor %}</select></div>
+   <div><label class="f">Trích chuỗi</label><label><input type="checkbox" name="use_floss" value="true" {{ 'checked' if settings.use_floss }}> Dùng FLOSS nếu có (chậm hơn, giải mã chuỗi)</label></div>
+  </div>
+  <p><button type="submit">Lưu</button></p>
+ </form>
+ {% if saved %}<div class="warn">Đã lưu cài đặt.</div>{% endif %}
+</div>
+<div class="card">
+ <h2>Trạng thái</h2>
+ <table>
+  <tr><th style="width:200px">Kết nối</th><td>{% if status.ok %}<span class="dot ok"></span>OK ({{ status.url }}){% else %}<span class="dot bad"></span>Không kết nối được {{ status.url }}{% endif %}</td></tr>
+  <tr><th>Mô hình đã tải</th><td>{% for m in status.models %}<span class="tag">{{ m }}</span>{% else %}<span class="mut">không có</span>{% endfor %}</td></tr>
+  <tr><th>Đang nạp trong bộ nhớ</th><td>{% for m in status.loaded %}<span class="tag">{{ m.name }}</span> VRAM {{ (m.size_vram/1048576)|round(0) }} MB / tổng {{ (m.size/1048576)|round(0) }} MB<br>{% else %}<span class="mut">không có</span>{% endfor %}</td></tr>
+  <tr><th>Công cụ</th><td>{% for k,v in tools.items() %}<span class="tag">{{ k }}: {{ 'có' if v else 'không' }}</span>{% endfor %}</td></tr>
+ </table>
+</div>
+<div class="card">
+ <h2>Tải mô hình của đề cương</h2>
+ <p class="mut">Tải qua Ollama (dung lượng: 3B ≈ 1.9 GB, 7B ≈ 4.7 GB, 8B ≈ 4.9 GB). Tiến trình hiển thị ở tab Benchmark/khung bên dưới.</p>
+ {% for m in models %}{% if m not in status.models %}
+  <form method="post" action="/settings/pull" style="display:inline"><input type="hidden" name="model" value="{{ m }}"><button class="btn2">Tải {{ m }}</button></form>
+ {% endif %}{% endfor %}
+ {% if job %}<p class="mut">Tác vụ: {{ job.desc }} – {{ job.status }} – {{ job.log[-1] if job.log else '' }}</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if job and job.status=='running' %}<script>setTimeout(()=>location.reload(),3000)</script>{% endif %}{% endblock %}
