@@ -76,15 +76,18 @@ def evaluate_model(name: str, df: pd.DataFrame, rdir: Path) -> dict:
     m["family_accuracy"] = round((fam["family_true"].map(_norm_family) == fam["malware_family"].fillna("").map(_norm_family)).mean(), 4) if len(fam) else None
 
     # Ảo giác MITRE tự động từ các tệp JSON chi tiết
-    tot = inval = ungr = 0
+    tot = inval = ungr = remap = 0
     for jf in rdir.glob("*.json"):
         r = json.loads(jf.read_text(encoding="utf-8"))
         v = r.get("validation") or {}
         tot += v.get("techniques_total", 0)
         inval += len(v.get("invalid_ids", []))
         ungr += len(v.get("ungrounded", []))
+        remap += len(v.get("remapped_ids", []))
     m["mitre_techniques_total"] = tot
     m["mitre_invalid_id_rate"] = round(inval / tot, 4) if tot else 0.0
+    # Mã lỗi thời (đã bị ATT&CK thu hồi, được ánh xạ sang mã mới) - báo riêng, không tính là ảo giác
+    m["mitre_deprecated_id_rate"] = round(remap / tot, 4) if tot else 0.0
     m["mitre_hallucination_rate_auto"] = round(ungr / tot, 4) if tot else 0.0
 
     num = lambda c: pd.to_numeric(df[c], errors="coerce")  # noqa: E731
@@ -180,7 +183,7 @@ def evaluate_results(results: str | Path, out: str | Path, verbose: bool = False
              "fpr_os": m["fpr_group1_os"], "fpr_thirdparty": m["fpr_group2_thirdparty"],
              "json_valid": m["json_validity_rate"], "json_valid_first": m["json_validity_first_try"],
              "obfuscation_awareness": m["obfuscation_awareness_rate"], "family_acc": m["family_accuracy"],
-             "mitre_invalid_id": m["mitre_invalid_id_rate"], "mitre_halluc_auto": m["mitre_hallucination_rate_auto"],
+             "mitre_invalid_id": m["mitre_invalid_id_rate"], "mitre_deprecated_id": m["mitre_deprecated_id_rate"], "mitre_halluc_auto": m["mitre_hallucination_rate_auto"],
              **m["perf"]} for m in allm]
     pd.DataFrame(flat).to_csv(out / "comparison.csv", index=False)
     plot_compare(allm, out / "model_comparison.png")

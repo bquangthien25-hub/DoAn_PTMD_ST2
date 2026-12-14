@@ -23,7 +23,7 @@ from src.agent import TriageAgent  # noqa: E402
 
 SUMMARY_FIELDS = ["sha256", "file_name", "group", "label", "family_true", "verdict", "llm_verdict",
                   "malware_family", "confidence", "blind_spot", "guardrail", "upx_unpacked", "json_valid", "json_valid_first_try",
-                  "n_techniques", "n_raw_techniques", "invalid_ids", "ungrounded", "static_time_s", "total_time_s",
+                  "n_techniques", "n_raw_techniques", "invalid_ids", "remapped_ids", "ungrounded", "static_time_s", "total_time_s",
                   "prompt_tokens", "output_tokens", "tokens_per_s", "vram_mb", "ram_mb", "gpu_offload_pct", "error"]
 
 
@@ -41,7 +41,8 @@ def row_from_result(gt: dict, r: dict) -> dict:
         "upx_unpacked": (r.get("guardrail") or {}).get("unpacked_with_upx", False),
         "json_valid": r.get("json_valid", False), "json_valid_first_try": r.get("json_valid_first_try", False),
         "n_techniques": len(rep.get("mitre_techniques", [])), "n_raw_techniques": len(r.get("report_raw_techniques", [])),
-        "invalid_ids": ";".join(val.get("invalid_ids", [])), "ungrounded": ";".join(val.get("ungrounded", [])),
+        "invalid_ids": ";".join(val.get("invalid_ids", [])),
+        "remapped_ids": ";".join(val.get("remapped_ids", [])), "ungrounded": ";".join(val.get("ungrounded", [])),
         "static_time_s": r.get("static_time_s", ""), "total_time_s": r.get("total_time_s", ""),
         "prompt_tokens": lm.get("prompt_tokens", ""), "output_tokens": lm.get("output_tokens", ""),
         "tokens_per_s": lm.get("tokens_per_s", ""), "vram_mb": mem.get("vram_mb", ""), "ram_mb": mem.get("ram_mb", ""),

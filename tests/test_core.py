@@ -69,3 +69,32 @@ def test_extract_features_real_pe():
     json.dumps(view)
     g = guardrail(f)
     assert "triggered" in g
+
+
+def test_iocs_skip_versions_and_dotnet_namespaces():
+    i = st.extract_iocs(["4.0.0.0", "2.4.3.0", "Version=1.2.3.4, Culture=neutral", "System.IO", "Microsoft.Win32.Registry",
+                         "beacon to 45.137.21.9:7707", "http://45.137.21.9/v2/gate.php", "evil-c2.io"])
+    assert i["ipv4"] == ["45.137.21.9", "45.137.21.9:7707"]
+    assert "evil-c2.io" in i["domains"]
+    assert not any(d.startswith(("System", "Microsoft")) for d in i["domains"])
+
+
+def test_revoked_mitre_ids_are_remapped_not_hallucinations():
+    rep = TriageReport.model_validate({
+        "verdict": "Malicious", "confidence": 0.8, "static_analysis_blind_spot": False, "reasoning": "r",
+        "mitre_techniques": [
+            # mã cũ trước khi ATT&CK tách Defense Evasion: T1562.001 -> T1685, T1070.001 -> T1685.005
+            {"technique_id": "T1562.001", "technique_name": "x", "evidence": ["Set-MpPreference"], "source": "Strings"},
+            {"technique_id": "T1070.001", "technique_name": "x", "evidence": ["wevtutil cl"], "source": "Strings"}]})
+    v = validate_report(rep, {"suspicious_strings": ["Set-MpPreference", "wevtutil cl System"]})
+    assert v["invalid_ids"] == [] and v["ungrounded"] == []
+    assert v["remapped_ids"] == ["T1562.001->T1685", "T1070.001->T1685.005"]
+    assert [t.technique_id for t in rep.mitre_techniques] == ["T1685", "T1685.005"]
+
+
+def test_reproducible_build_timestamp_not_anomaly():
+    from types import SimpleNamespace as NS
+    repro = NS(DIRECTORY_ENTRY_DEBUG=[NS(struct=NS(Type=2)), NS(struct=NS(Type=16))])
+    assert st._is_reproducible(repro)
+    assert not st._is_reproducible(NS(DIRECTORY_ENTRY_DEBUG=[NS(struct=NS(Type=2))]))
+    assert not st._is_reproducible(NS())
