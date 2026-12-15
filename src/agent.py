@@ -111,6 +111,7 @@ FEW_SHOT = [
 
 _KB: dict[str, str] | None = None
 _KB_FULL: set[str] | None = None
+_REVOKED: dict[str, str] | None = None
 
 
 def mitre_kb() -> dict[str, str]:
@@ -128,6 +129,15 @@ def mitre_valid_ids() -> set[str]:
         _KB_FULL = set(json.loads(full.read_text())) if full.exists() else set(mitre_kb())
         _KB_FULL |= set(mitre_kb())
     return _KB_FULL
+
+
+def mitre_revoked() -> dict[str, str]:
+    """Mã đã bị ATT&CK thu hồi -> mã hiện hành (vd T1562.001 -> T1685). Tạo bởi bench/update_mitre_kb.py."""
+    global _REVOKED
+    if _REVOKED is None:
+        p = config.SRC / "mitre_revoked.json"
+        _REVOKED = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return _REVOKED
 
 
 # --------------------------------------------------------------------------- #
@@ -172,8 +182,13 @@ def validate_report(report: TriageReport, llm_view: dict[str, Any]) -> dict[str,
     """Đánh giá ảo giác: mã không tồn tại trong ATT&CK & bằng chứng không xuất hiện trong đầu vào."""
     corpus = _norm(json.dumps(llm_view, ensure_ascii=False))
     valid_ids = mitre_valid_ids()
-    rows = []
+    revoked = mitre_revoked()
+    rows, remapped = [], []
     for t in report.mitre_techniques:
+        # Mã cũ đã bị thu hồi (SLM học trên ATT&CK cũ): đổi sang mã hiện hành, KHÔNG tính là mã bịa
+        if t.technique_id not in valid_ids and revoked.get(t.technique_id) in valid_ids:
+            remapped.append(f"{t.technique_id}->{revoked[t.technique_id]}")
+            t.technique_id = revoked[t.technique_id]
         id_ok = t.technique_id in valid_ids
         grounded = [e for e in t.evidence if e and _norm(e) in corpus]
         rows.append({"technique_id": t.technique_id, "id_exists": id_ok,
@@ -183,6 +198,7 @@ def validate_report(report: TriageReport, llm_view: dict[str, Any]) -> dict[str,
     return {
         "techniques_total": n,
         "invalid_ids": [r["technique_id"] for r in rows if not r["id_exists"]],
+        "remapped_ids": remapped,
         "ungrounded": [r["technique_id"] for r in rows if not r["grounded"]],
         "hallucination_rate": round(sum(not r["grounded"] for r in rows) / n, 3) if n else 0.0,
         "details": rows,
@@ -220,6 +236,9 @@ def _run_tool(name: str, args: dict, feats: dict[str, Any], path: Path) -> str:
         return json.dumps(src["exports"]["names"][:200])
     if name == "lookup_mitre":
         tid = str(args.get("technique_id", "")).upper()
+        new = mitre_revoked().get(tid)
+        if new and tid not in mitre_valid_ids():
+            return json.dumps({"technique_id": tid, "exists": False, "revoked_by": new, "name": mitre_kb().get(new)})
         return json.dumps({"technique_id": tid, "name": mitre_kb().get(tid), "exists": tid in mitre_valid_ids()})
     if name == "get_imports_of":
         dll = str(args.get("dll", "")).lower()

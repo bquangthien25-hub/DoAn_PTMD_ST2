@@ -111,6 +111,14 @@ SUBSYSTEM = {1: "NATIVE", 2: "WINDOWS_GUI", 3: "WINDOWS_CUI", 9: "WINDOWS_CE_GUI
              10: "EFI_APPLICATION", 16: "WINDOWS_BOOT_APPLICATION"}
 
 
+def _is_reproducible(pe: pefile.PE) -> bool:
+    """Debug Directory có mục IMAGE_DEBUG_TYPE_REPRO (16) => timestamp không phải thời điểm biên dịch."""
+    try:
+        return any(d.struct.Type == 16 for d in getattr(pe, "DIRECTORY_ENTRY_DEBUG", []) or [])
+    except Exception:
+        return False
+
+
 def analyze_headers(pe: pefile.PE, data: bytes) -> dict[str, Any]:
     fh, oh = pe.FILE_HEADER, pe.OPTIONAL_HEADER
     is_dll = bool(fh.Characteristics & 0x2000)
@@ -127,13 +135,16 @@ def analyze_headers(pe: pefile.PE, data: bytes) -> dict[str, Any]:
             ep_section = _dec(s.Name)
             break
     dll_flags = oh.DllCharacteristics
+    reproducible = _is_reproducible(pe)
     return {
         "file_type": "DLL" if is_dll else "EXE",
         "machine": MACHINE.get(fh.Machine, hex(fh.Machine)),
         "is_64bit": oh.Magic == 0x20B,
         "subsystem": SUBSYSTEM.get(oh.Subsystem, str(oh.Subsystem)),
         "compile_timestamp": ts_str,
-        "timestamp_anomaly": ts == 0 or year > _dt.datetime.now().year or (0 < year < 1995),
+        # Build reproducible (.NET/MSVC /Brepro): TimeDateStamp là giá trị băm, năm "tương lai" là bình thường
+        "reproducible_build": reproducible,
+        "timestamp_anomaly": ts == 0 or (not reproducible and (year > _dt.datetime.now().year or 0 < year < 1995)),
         "number_of_sections": fh.NumberOfSections,
         "entry_point_rva": hex(ep),
         "entry_point_section": ep_section,
@@ -432,9 +443,23 @@ def _is_public_ip(s: str) -> bool:
 
 
 def _looks_like_version(s: str) -> bool:
-    # Loại các chuỗi phiên bản kiểu 6.1.7600.16385 bị nhận nhầm là IP
+    # Loại các chuỗi phiên bản bị nhận nhầm là IP: 6.1.7600.016385, 4.0.0.0, 2.4.3.0
+    # (địa chỉ kết thúc bằng .0 là địa chỉ mạng, gần như không bao giờ là IOC máy chủ)
     parts = s.split(":")[0].split(".")
-    return any(len(p) > 1 and p.startswith("0") for p in parts)
+    return any(len(p) > 1 and p.startswith("0") for p in parts) or parts[-1] == "0"
+
+
+# Chuỗi chứa số phiên bản/assembly: mọi "IP" bên trong đều là số phiên bản
+VERSION_CONTEXT = re.compile(r"version|assembly|culture=|publickeytoken", re.I)
+# Namespace .NET trông giống domain (.io, .co...): System.IO, Microsoft.Win32.Registry
+NAMESPACE_ROOTS = re.compile(r"^(System|Microsoft|Windows|Newtonsoft|Mono|Internal|Interop|MS|Avalonia|Xamarin)\.", re.I)
+
+
+def _looks_like_namespace(d: str) -> bool:
+    if NAMESPACE_ROOTS.match(d):
+        return True
+    labels = d.split(".")
+    return any(c.isupper() for c in d) and all(re.match(r"^[A-Z][A-Za-z0-9]*$", x) for x in labels[:-1])
 
 
 def extract_iocs(strings: list[str]) -> dict[str, list[str]]:
@@ -443,10 +468,13 @@ def extract_iocs(strings: list[str]) -> dict[str, list[str]]:
         if len(s) > 2000:
             s = s[:2000]
         for k, rx in IOC_PATTERNS.items():
+            if k == "ipv4" and VERSION_CONTEXT.search(s):
+                continue
             for m in rx.findall(s):
                 iocs[k].add(m.strip().rstrip(".,;)"))
     iocs["ipv4"] = {i for i in iocs["ipv4"] if _is_public_ip(i) and not _looks_like_version(i)}
-    iocs["domains"] = {d for d in iocs["domains"] if not d.lower().endswith(BENIGN_DOMAINS)}
+    iocs["domains"] = {d for d in iocs["domains"] if not d.lower().endswith(BENIGN_DOMAINS)
+                       and not _looks_like_namespace(d)}
     iocs["urls"] = {u for u in iocs["urls"] if not any(b in u.lower() for b in BENIGN_DOMAINS)}
     # Ví BTC: giữ lại khi có ngữ cảnh rõ (tránh khớp nhầm chuỗi base58 ngẫu nhiên)
     if len(iocs["btc_wallets"]) > 5:
