@@ -53,6 +53,8 @@ python -m src.agent <tệp.exe>       # hoặc dùng dòng lệnh
 👉 Hướng dẫn từng bước (hạ tầng, bộ dữ liệu, benchmark, đánh giá, xử lý sự cố):
 **[docs/HUONG_DAN_CHI_TIET.md](docs/HUONG_DAN_CHI_TIET.md)**
 
+📌 **Tiến độ và việc cần làm tiếp:** [docs/TIEN_DO.md](docs/TIEN_DO.md) · Lab VMware đang dùng: [docs/LAB_VMWARE.md](docs/LAB_VMWARE.md) · Kết quả chạy thử: [docs/KET_QUA_SO_BO.md](docs/KET_QUA_SO_BO.md)
+
 ## Ví dụ báo cáo Triage
 
 ```json
